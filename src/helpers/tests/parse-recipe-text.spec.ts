@@ -61,6 +61,14 @@ describe('parseRecipeText', () => {
     expect(recipe).toEqual(RecipeResponse);
   });
 
+  test('should ignore prose around the JSON', async () => {
+    mockedAskAI.mockResolvedValue(
+      `Here is the recipe:\n${JSON.stringify(RecipeResponse)}\nEnjoy!`,
+    );
+
+    expect(await parseRecipeText(PastedText)).toEqual(RecipeResponse);
+  });
+
   test('should return null when the response is not valid JSON', async () => {
     mockedAskAI.mockResolvedValue('I could not find a recipe in that text.');
 

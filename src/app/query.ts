@@ -15,6 +15,7 @@ import {
   withRecipeName,
 } from '../helpers/ingest-helper';
 import { MAX_RECIPE_TEXT_LENGTH } from '../helpers/ingest-limits';
+import { parsePlainTextRecipe } from '../helpers/plain-text-recipe';
 import {
   extractMicrodataRecipe,
   getPageTitle,
@@ -227,6 +228,32 @@ export const smartRescanRecipe = async (uuid: string) => {
   return parsedUuid.data;
 };
 
+// Stands in for the URL in the failed ingest log
+const PASTED_TEXT_SOURCE = 'pasted text';
+
+const parsePastedText = async (text: string) => {
+  let recipe: IngestRecipe | null = null;
+
+  try {
+    recipe = await parseRecipeText(text);
+  } catch (error) {
+    // Only a missing API key gets here, and the text may be readable without AI
+    console.error('failed to parse pasted recipe with AI:', error);
+  }
+
+  if (recipe) {
+    return { recipe, usedAi: true };
+  }
+
+  const plainRecipe = parsePlainTextRecipe(text);
+
+  if (!plainRecipe) {
+    throw new Error('Neither the AI nor the headings gave a usable recipe');
+  }
+
+  return { recipe: plainRecipe, usedAi: false };
+};
+
 export const ingestRecipeFromText = async (recipeText: string) => {
   await requireUser();
 
@@ -242,15 +269,13 @@ export const ingestRecipeFromText = async (recipeText: string) => {
     );
   }
 
-  const mappedRecipe = await parseRecipeText(text);
+  return withFailedIngestLog(PASTED_TEXT_SOURCE, async () => {
+    const { recipe, usedAi } = await parsePastedText(text);
 
-  if (!mappedRecipe) {
-    throw new Error('Could not parse recipe text');
-  }
+    // The pasted text has no page to scrape, so only keep links the model
+    // found inside the text itself.
+    const url = /^https?:\/\//i.test(recipe.url) ? recipe.url : '';
 
-  // The pasted text has no page to scrape, so only keep links the model
-  // found inside the text itself.
-  const url = /^https?:\/\//i.test(mappedRecipe.url) ? mappedRecipe.url : '';
-
-  return saveIngestedRecipe({ ...mappedRecipe, url });
+    return { uuid: await saveIngestedRecipe({ ...recipe, url }), usedAi };
+  });
 };

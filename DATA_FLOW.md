@@ -5,7 +5,7 @@ This diagram visualizes how data flows through the **Smart Recipes** application
 ```mermaid
 graph TD
     subgraph "External Sources"
-        URL[Recipe Website URL]
+        URL[Recipe Website URL or Pasted Text]
     end
 
     subgraph "Client Side (Next.js)"
@@ -23,7 +23,7 @@ graph TD
     end
 
     subgraph "AI Services"
-        Gemini[Google Gemini API]
+        OpenRouter[OpenRouter API]
     end
 
     subgraph "Database (PostgreSQL)"
@@ -37,7 +37,7 @@ graph TD
     %% Ingestion Flow
     URL --> IngestForm
     IngestForm --> SA_AI
-    SA_AI <--> Gemini
+    SA_AI <--> OpenRouter
     SA_AI -- "Parsed JSON" --> SA_Recipes
     SA_Recipes -- "INSERT" --> DB_Recipes
     SA_Recipes -- "INSERT" --> DB_Ingredients
@@ -65,7 +65,7 @@ graph TD
     SA_Recipes -- "UPDATE/DELETE" --> DB_Recipes
 
     %% Styling
-    style Gemini fill:#f9f,stroke:#333,stroke-width:2px
+    style OpenRouter fill:#f9f,stroke:#333,stroke-width:2px
     style DB_Recipes fill:#ccf,stroke:#333,stroke-width:2px
     style DB_Ingredients fill:#ccf,stroke:#333,stroke-width:2px
     style DB_Steps fill:#ccf,stroke:#333,stroke-width:2px
@@ -75,8 +75,10 @@ graph TD
 ## Data Flow Descriptions
 
 ### 1. Recipe Ingestion
-- **Input**: The user provides a URL of a recipe website.
-- **Processing**: The `askAI` action sends a prompt to **Google Gemini** to extract recipe details (ingredients, steps, metadata) into a structured JSON format.
+- **Input**: The user provides a URL of a recipe website, or pastes the recipe's text.
+- **URLs**: The page's structured recipe data (JSON-LD or microdata) is used when it has any. Otherwise `askAI` reads the page text.
+- **Pasted text**: `askAI` reads the text. If the AI is unavailable, `parsePlainTextRecipe` splits it by its "Ingredients" and "Instructions" headings instead.
+- **AI**: `askAI` (`gemini.ts`) sends the prompt to free models on **OpenRouter**, trying the next model when one fails.
 - **Storage**: The `insertRecipe` action uses a transaction to save the data into the `recipe`, `ingredient`, and `steps` tables.
 
 ### 2. Recipe Retrieval

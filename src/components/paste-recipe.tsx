@@ -2,11 +2,18 @@
 import { ClipboardPaste, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ingestRecipeFromText } from '@/app/query';
+import { ingestRecipe, ingestRecipeFromText } from '@/app/query';
 import { MAX_RECIPE_TEXT_LENGTH } from '@/helpers/ingest-limits';
+import { isHttpUrl } from '@/helpers/is-http-url';
 import { useToast } from './ui/use-toast';
 
 const MIN_RECIPE_LENGTH = 40;
+
+// A pasted link is fetched like any other recipe URL
+const ingestPasted = async (text: string, isLink: boolean) =>
+  isLink
+    ? { uuid: await ingestRecipe(text), usedAi: true }
+    : ingestRecipeFromText(text);
 
 const usePasteRecipe = () => {
   const { toast } = useToast();
@@ -15,8 +22,9 @@ const usePasteRecipe = () => {
 
   const onPasteIngest = async (recipeText: string) => {
     const text = recipeText.trim();
+    const isLink = isHttpUrl(text);
 
-    if (text.length < MIN_RECIPE_LENGTH) {
+    if (!isLink && text.length < MIN_RECIPE_LENGTH) {
       toast({
         variant: 'destructive',
         title: 'Recipe Too Short',
@@ -40,21 +48,24 @@ const usePasteRecipe = () => {
     try {
       setLoading(true);
 
-      const recipeId = await ingestRecipeFromText(text);
+      const { uuid, usedAi } = await ingestPasted(text, isLink);
 
       toast({
         title: 'Ingested Recipe',
-        description: `We've ingested the recipe for you, navigating now`,
+        description: usedAi
+          ? `We've ingested the recipe for you, navigating now`
+          : 'The AI was unavailable, so we split the recipe up by its headings. Please check it over.',
       });
 
-      router.push(`/recipe/${recipeId}`);
+      router.push(`/recipe/${uuid}`);
     } catch (error) {
       console.error('failed to ingest pasted recipe:', error);
       toast({
         variant: 'destructive',
         title: 'Error Ingesting Recipe',
-        description:
-          'We could not read that recipe. Make sure the ingredients and steps are included, then try again.',
+        description: isLink
+          ? 'We could not import that link. Try pasting the recipe text instead.'
+          : 'We could not read that recipe. Put an "Ingredients" line above the ingredients and an "Instructions" line above the steps, then try again.',
       });
     } finally {
       setLoading(false);
@@ -75,9 +86,7 @@ const PasteRecipe = () => {
     <section className='bg-[hsl(var(--surface-container-low))] py-14 md:py-20'>
       <div className='px-8 md:px-12 lg:pl-16 lg:pr-8'>
         <div className='mb-10'>
-          <h2
-            className='text-2xl md:text-3xl font-semibold text-[hsl(var(--on-surface))]'
-          >
+          <h2 className='font-serif text-2xl md:text-3xl font-semibold text-[hsl(var(--on-surface))]'>
             Paste a Recipe
           </h2>
           <p className='text-[hsl(var(--on-surface-variant))] mt-2 text-sm'>
@@ -96,7 +105,7 @@ const PasteRecipe = () => {
             required
             rows={10}
             aria-label='Recipe text'
-            placeholder='Paste the full recipe here — title, ingredients and steps.'
+            placeholder='Paste the full recipe here — title, ingredients and steps. A link works too.'
             onChange={(e) => setRecipeText(e.target.value)}
             value={recipeText}
             className='w-full px-5 py-4 rounded-xl bg-[hsl(var(--surface-container-highest))] text-[hsl(var(--on-surface))] placeholder-[hsl(var(--on-surface-variant))] outline-none border-0 border-b-2 border-[hsl(var(--outline-variant)/0.3)] focus:border-[hsl(var(--primary))] transition-colors duration-200 text-base resize-y'

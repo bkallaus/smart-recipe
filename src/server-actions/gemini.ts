@@ -50,43 +50,91 @@ const recipeSchema = {
           text: { type: 'string' },
           section: { type: 'string' },
         },
-        required: ['label'],
+        required: ['label', 'text'],
         additionalProperties: false,
       },
     },
     url: { type: 'string' },
   },
-  required: ['category', 'cuisine', 'keywords', 'name', 'description', 'ingredients', 'steps', 'url'],
+  required: [
+    'category',
+    'cuisine',
+    'keywords',
+    'name',
+    'description',
+    'ingredients',
+    'steps',
+    'url',
+  ],
   additionalProperties: false,
+};
+
+type ModelConfig = {
+  model: string;
+  // OpenRouter-specific, so not part of the OpenAI SDK's types
+  reasoning?: { effort: 'low' };
+};
+
+// Tried in order. OpenRouter retires and rate limits free models without
+// notice, so keep at least two from different providers. Current list:
+// https://openrouter.ai/models?q=free
+const MODELS: ModelConfig[] = [
+  { model: 'google/gemma-4-31b-it:free' },
+  // Always reasons, at maximum effort unless told otherwise
+  { model: 'z-ai/glm-5.3:free', reasoning: { effort: 'low' } },
+];
+
+const REQUEST_TIMEOUT_MS = 60_000;
+
+const askModel = async (config: ModelConfig, prompt: string) => {
+  const response = await getClient().chat.completions.create(
+    {
+      ...config,
+      temperature: 0,
+      // Not json_schema: free models often lack support for it and OpenRouter
+      // then rejects the request. The schema is part of the prompt instead.
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: prompt }],
+    },
+    // The next model is a better retry than the same one
+    { timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 },
+  );
+
+  const choice = response.choices?.[0];
+
+  if (!choice?.message?.content) {
+    throw new Error('The AI returned an empty response');
+  }
+
+  if (choice.finish_reason === 'length') {
+    throw new Error('The AI response was cut off');
+  }
+
+  return choice.message.content;
 };
 
 export const askAI = async (prompt: string) => {
   const withSchemaPrompt = `
   ${prompt}
   ### JSON Response Schema:
+  Respond with only a JSON object matching this schema:
   ${JSON.stringify(recipeSchema, null, 2)}
 `;
 
-  const response = await getClient().chat.completions.create({
-    model: 'google/gemma-3-12b-it:free',
-    response_format: {
-      type: 'json_schema',
-      json_schema: {
-        name: 'recipe',
-        strict: true,
-        schema: recipeSchema,
-      },
-    },
-    messages: [
-      { role: 'user', content: withSchemaPrompt },
-    ],
-  });
+  let lastError: unknown;
 
-  const content = response.choices?.[0]?.message?.content;
+  for (const config of MODELS) {
+    try {
+      return await askModel(config, withSchemaPrompt);
+    } catch (error) {
+      if (error instanceof AiConfigurationError) {
+        throw error;
+      }
 
-  if (!content) {
-    throw new Error('The AI returned an empty response');
+      console.error(`AI model ${config.model} failed:`, error);
+      lastError = error;
+    }
   }
 
-  return content;
+  throw lastError;
 };

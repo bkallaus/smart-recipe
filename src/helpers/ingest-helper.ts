@@ -349,11 +349,11 @@ const askAiForRecipe = async (prompt: string): Promise<IngestRecipe | null> => {
   try {
     const result: string = await askAI(prompt);
 
-    // Strip markdown code fences if the model wraps its response (common for free models)
-    const cleaned = result
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```\s*$/, '')
-      .trim();
+    // Free models often wrap the JSON in code fences or a sentence of prose
+    const cleaned = result.slice(
+      Math.max(result.indexOf('{'), 0),
+      result.lastIndexOf('}') + 1 || undefined,
+    );
 
     const recipe = normalizeAiRecipe(JSON.parse(cleaned));
 
@@ -414,11 +414,16 @@ export const parseRecipeText = async (
     - If no sections exist, provide the plain ingredient strings.
 3.  **Instructions/Steps**:
     - Keep the steps in the order they appear in the text and strip any leading numbering (e.g. "1.", "Step 2:").
+    - Put the complete, unshortened instruction in \`text\`. Use \`label\` for the step's own heading if it has one, otherwise repeat \`text\` in \`label\`.
+    - If the method is one long paragraph, split it into one step per action. Join lines that were only wrapped mid-sentence.
     - If steps are grouped under a heading, use that heading as the \`section\` field for each step in that group.
 4.  **Taxonomy**:
     - Provide a concise \`category\` (e.g., "Dessert"), \`cuisine\` (e.g., "Italian"), and \`keywords\` (comma-separated).
 5.  **Fidelity**:
     - Only use information present in the text. Never invent ingredients or steps.
+    - Copy quantities, units, temperatures and times exactly as written.
+    - If the text has no title, set \`name\` to a short, plain name for the dish based on its ingredients and steps.
+    - The text may have no headings. Work out which lines are ingredients and which are steps.
     - Ignore unrelated content such as ads, navigation, comments or personal stories.
     - Use an empty string for \`url\` unless a source URL appears in the text.
 

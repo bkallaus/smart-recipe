@@ -3,16 +3,8 @@ import { Loader2, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ingestRecipe } from '@/app/query';
+import { isHttpUrl } from '@/helpers/is-http-url';
 import { useToast } from './ui/use-toast';
-
-const isHttpUrl = (value: string) => {
-  try {
-    const { protocol } = new URL(value.trim());
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
 
 const useRecipeIngest = () => {
   const { toast } = useToast();
@@ -78,13 +70,13 @@ const RecipeIngest = () => {
         placeholder='Enter recipe URL'
         onChange={(e) => setUrl(e.target.value)}
         value={url}
-        className="flex-1 min-w-0 px-4 py-2 rounded-xl bg-[hsl(var(--surface-container-highest))] text-[hsl(var(--on-surface))] placeholder-[hsl(var(--on-surface-variant))] outline-none border-0 border-b-2 border-[hsl(var(--outline-variant)/0.3)] focus:border-[hsl(var(--primary))] transition-colors duration-200 text-sm"
+        className='flex-1 min-w-0 px-4 py-2 rounded-xl bg-[hsl(var(--surface-container-highest))] text-[hsl(var(--on-surface))] placeholder-[hsl(var(--on-surface-variant))] outline-none border-0 border-b-2 border-[hsl(var(--outline-variant)/0.3)] focus:border-[hsl(var(--primary))] transition-colors duration-200 text-sm'
       />
       <button
         type='submit'
         disabled={loading}
         aria-busy={loading}
-        className="flex items-center gap-2 px-5 py-2 gradient-primary text-white text-sm font-medium rounded-full shadow-ambient transition-opacity duration-200 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+        className='flex items-center gap-2 px-5 py-2 gradient-primary text-white text-sm font-medium rounded-full shadow-ambient transition-opacity duration-200 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap'
       >
         {loading ? (
           <Loader2 className='h-4 w-4 animate-spin' />
